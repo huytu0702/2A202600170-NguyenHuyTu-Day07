@@ -17,8 +17,7 @@ class KnowledgeBaseAgent:
         self.store = store
         self.llm_fn = llm_fn
 
-    def answer(self, question: str, top_k: int = 3) -> str:
-        retrieved_chunks = self.store.search(question, top_k=top_k)
+    def build_prompt(self, question: str, retrieved_chunks: list[dict]) -> str:
         if retrieved_chunks:
             context_lines = [
                 f"[{index}] {chunk['content']}"
@@ -35,4 +34,12 @@ class KnowledgeBaseAgent:
             f"{context}\n"
             "Answer:"
         )
+        return prompt
+
+    def answer(self, question: str, top_k: int = 3, metadata_filter: dict | None = None) -> str:
+        if metadata_filter:
+            retrieved_chunks = self.store.search_with_filter(question, top_k=top_k, metadata_filter=metadata_filter)
+        else:
+            retrieved_chunks = self.store.search(question, top_k=top_k)
+        prompt = self.build_prompt(question, retrieved_chunks)
         return self.llm_fn(prompt)

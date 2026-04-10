@@ -43,29 +43,29 @@
 
 ### Domain & Lý Do Chọn
 
-**Domain:** [ví dụ: Customer support FAQ, Vietnamese law, cooking recipes, ...]
+**Domain:** VinUni student and admissions knowledge base
 
 **Tại sao nhóm chọn domain này?**
-> Chờ nhóm thống nhất domain và lý do chọn.
+> Nhóm dùng bộ `vinuni-md` làm knowledge base chung, gồm các tài liệu VinUni về giới thiệu trường, tuyển sinh, học phí, chương trình đào tạo, campus services, tốt nghiệp, và cổng thông tin sinh viên. Domain này phù hợp cho benchmark RAG vì câu hỏi trải trên nhiều nguồn khác nhau, đồng thời metadata theo `site` và `topic` giúp kiểm tra filtered retrieval.
 
 ### Data Inventory
 
 | # | Tên tài liệu | Nguồn | Số ký tự | Metadata đã gán |
 |---|--------------|-------|----------|-----------------|
-| 1 | | | | |
-| 2 | | | | |
-| 3 | | | | |
-| 4 | | | | |
-| 5 | | | | |
+| 1 | vinuni_01_why_vinuni.md | vinuni.edu.vn | 2324 | source_url, site=vinuni, topic=overview, audience=general |
+| 2 | vinuni_02_academics_dao-tao.md | vinuni.edu.vn | 2914 | source_url, site=vinuni, topic=academics, audience=general |
+| 3 | vinuni_03_admission_tuyen-sinh-faq.md | admissions.vinuni.edu.vn | 4800 | source_url, site=admissions, topic=admission_faq, audience=prospective_student |
+| 4 | vinuni_04_admission_hoc-phi-hoc-bong.md | admissions.vinuni.edu.vn | 4928 | source_url, site=admissions, topic=tuition_scholarship, audience=prospective_student |
+| 5 | vinuni_05_admission_chuong-trinh-dao-tao.md | admissions.vinuni.edu.vn | 1380 | source_url, site=admissions, topic=programs, audience=prospective_student |
 
 ### Metadata Schema
 
 | Trường metadata | Kiểu | Ví dụ giá trị | Tại sao hữu ích cho retrieval? |
 |----------------|------|---------------|-------------------------------|
-| | | | |
-| | | | |
+| `source_url` | str | `https://admissions.vinuni.edu.vn/...` | Dùng để đối chiếu đúng nguồn khi chấm benchmark và grounding |
+| `site` / `topic` | str | `admissions`, `graduation`, `campus_services` | Hỗ trợ metadata filtering cho các query cần giới hạn theo nguồn hoặc chủ đề |
 
-> Phần này sẽ cập nhật sau khi nhóm chốt bộ tài liệu và schema metadata.
+> Ngoài metadata tầng tài liệu, mỗi chunk benchmark còn được gắn `chunk_index`, `total_chunks`, `chunking_strategy=recursive`, `source_file`, và `doc_id`.
 
 ---
 
@@ -85,17 +85,18 @@ Chạy `ChunkingStrategyComparator().compare()` trên 2-3 tài liệu:
 
 ### Strategy Của Tôi
 
-**Loại:** [FixedSizeChunker / SentenceChunker / RecursiveChunker / custom strategy]
+**Loại:** RecursiveChunker
 
 **Mô tả cách hoạt động:**
-> Tạm thời tôi chọn `RecursiveChunker` làm strategy cá nhân để thử nghiệm sau khi nhóm chốt dữ liệu. Strategy này ưu tiên tách theo cấu trúc lớn trước như đoạn và dòng, sau đó mới rơi xuống câu, khoảng trắng, và cuối cùng là cắt cứng nếu cần. Cách làm này giữ được ngữ cảnh tốt hơn fixed-size khi tài liệu có cấu trúc tự nhiên. Nó cũng linh hoạt hơn sentence-only vì vẫn xử lý được các đoạn quá dài hoặc văn bản ít dấu câu.
+> Tôi dùng `RecursiveChunker(chunk_size=1500)` làm strategy cá nhân duy nhất. Chunker này ưu tiên tách theo separator lớn như đoạn và dòng, sau đó mới giảm dần xuống câu, khoảng trắng, và fallback cắt cứng nếu cần. Với dữ liệu Markdown/FAQ như VinUni, cách làm này giữ ngữ cảnh tốt hơn các lát cắt cố định thuần túy.
 
 **Tại sao tôi chọn strategy này cho domain nhóm?**
-> Chờ nhóm chốt domain để viết rationale sát dữ liệu thật. Mặc định, recursive chunking thường phù hợp với tài liệu markdown hoặc text có tiêu đề, đoạn, và câu rõ ràng.
+> Tài liệu `vinuni-md` có cấu trúc Markdown rõ ràng: title, source, heading, paragraph, FAQ entries. `RecursiveChunker` khai thác được cấu trúc này để giữ tính coherent của chunk, giảm nguy cơ tách vỡ các cặp hỏi-đáp hay các danh sách điều kiện tuyển sinh.
 
 **Code snippet (nếu custom):**
 ```python
-# Chưa dùng custom strategy
+# Không dùng custom strategy.
+# Benchmark cá nhân dùng RecursiveChunker + ChromaDB + text-embedding-3-small + gpt-4o-mini.
 ```
 
 ### So Sánh: Strategy của tôi vs Baseline
@@ -190,7 +191,7 @@ Chạy 5 benchmark queries của nhóm trên implementation cá nhân của bạ
 | 4 | | |
 | 5 | | |
 
-> Chờ nhóm thống nhất 5 benchmark queries và gold answers.
+> Bộ benchmark cá nhân dùng đúng 5 query đã chốt trong `vinuni-md/benchmark_queries.json`.
 
 ### Kết Quả Của Tôi
 

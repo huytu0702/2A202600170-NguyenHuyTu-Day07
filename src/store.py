@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from typing import Any, Callable
 
 from .chunking import _dot
@@ -11,7 +12,8 @@ class EmbeddingStore:
     """
     A vector store for text chunks.
 
-    Tries to use ChromaDB if available; falls back to an in-memory store.
+    Uses an in-memory store by default.
+    Opt into ChromaDB by setting persist_directory or require_chroma=True.
     The embedding_fn parameter allows injection of mock embeddings for tests.
     """
 
@@ -19,23 +21,68 @@ class EmbeddingStore:
         self,
         collection_name: str = "documents",
         embedding_fn: Callable[[str], list[float]] | None = None,
+        persist_directory: str | None = None,
+        require_chroma: bool = False,
+        reset_collection: bool = False,
     ) -> None:
         self._embedding_fn = embedding_fn or _mock_embed
         self._collection_name = collection_name
         self._use_chroma = False
         self._store: list[dict[str, Any]] = []
         self._collection = None
+        self._client = None
         self._next_index = 0
+
+        if not (persist_directory or require_chroma):
+            return
 
         try:
             import chromadb
 
-            self._client = chromadb.Client()
+            if persist_directory:
+                os.makedirs(persist_directory, exist_ok=True)
+                self._client = chromadb.PersistentClient(path=persist_directory)
+            else:
+                try:
+                    self._client = chromadb.EphemeralClient()
+                except AttributeError:
+                    self._client = chromadb.Client()
+
+            if reset_collection:
+                try:
+                    self._client.delete_collection(name=collection_name)
+                except Exception:
+                    pass
+
             self._collection = self._client.get_or_create_collection(name=collection_name)
             self._use_chroma = True
         except Exception:
             self._use_chroma = False
             self._collection = None
+            self._client = None
+            if require_chroma:
+                raise
+
+    def _format_chroma_results(self, results: dict[str, Any]) -> list[dict[str, Any]]:
+        ids = results.get("ids", [[]])[0]
+        documents = results.get("documents", [[]])[0]
+        metadatas = results.get("metadatas", [[]])[0]
+        distances = results.get("distances", [[]])[0]
+        formatted: list[dict[str, Any]] = []
+        for index, record_id in enumerate(ids):
+            distance = distances[index] if index < len(distances) else 0.0
+            document = documents[index] if index < len(documents) else ""
+            metadata = metadatas[index] if index < len(metadatas) else {}
+            formatted.append(
+                {
+                    "id": record_id,
+                    "content": document,
+                    "metadata": dict(metadata or {}),
+                    "score": float(-distance),
+                }
+            )
+        formatted.sort(key=lambda item: item["score"], reverse=True)
+        return formatted
 
     def _make_record(self, doc: Document) -> dict[str, Any]:
         metadata = dict(doc.metadata or {})
@@ -106,23 +153,7 @@ class EmbeddingStore:
             try:
                 query_embedding = self._embedding_fn(query)
                 results = self._collection.query(query_embeddings=[query_embedding], n_results=top_k)
-                ids = results.get("ids", [[]])[0]
-                documents = results.get("documents", [[]])[0]
-                metadatas = results.get("metadatas", [[]])[0]
-                distances = results.get("distances", [[]])[0]
-                formatted: list[dict[str, Any]] = []
-                for index, doc_id in enumerate(ids):
-                    distance = distances[index] if index < len(distances) else 0.0
-                    formatted.append(
-                        {
-                            "id": doc_id,
-                            "content": documents[index],
-                            "metadata": dict(metadatas[index] or {}),
-                            "score": float(-distance),
-                        }
-                    )
-                formatted.sort(key=lambda item: item["score"], reverse=True)
-                return formatted[:top_k]
+                return self._format_chroma_results(results)[:top_k]
             except Exception:
                 self._use_chroma = False
                 self._collection = None
@@ -131,6 +162,12 @@ class EmbeddingStore:
 
     def get_collection_size(self) -> int:
         """Return the total number of stored chunks."""
+        if self._use_chroma and self._collection is not None:
+            try:
+                return int(self._collection.count())
+            except Exception:
+                self._use_chroma = False
+                self._collection = None
         return len(self._store)
 
     def search_with_filter(self, query: str, top_k: int = 3, metadata_filter: dict = None) -> list[dict]:
@@ -141,6 +178,19 @@ class EmbeddingStore:
         """
         if metadata_filter is None:
             return self.search(query, top_k=top_k)
+
+        if self._use_chroma and self._collection is not None:
+            try:
+                query_embedding = self._embedding_fn(query)
+                results = self._collection.query(
+                    query_embeddings=[query_embedding],
+                    n_results=top_k,
+                    where=metadata_filter,
+                )
+                return self._format_chroma_results(results)[:top_k]
+            except Exception:
+                self._use_chroma = False
+                self._collection = None
 
         filtered_records = [
             record
@@ -163,7 +213,7 @@ class EmbeddingStore:
 
         if self._use_chroma and self._collection is not None:
             try:
-                self._collection.delete(ids=removed_ids)
+                self._collection.delete(where={"doc_id": doc_id})
             except Exception:
                 self._use_chroma = False
                 self._collection = None

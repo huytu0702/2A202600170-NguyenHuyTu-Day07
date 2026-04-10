@@ -15,8 +15,10 @@ from .embeddings import (
     OpenAIEmbedder,
     _mock_embed,
 )
+from .llm import DEFAULT_OPENAI_CHAT_MODEL, OPENAI_CHAT_MODEL_ENV, build_openai_chat_llm
 from .models import Document
 from .store import EmbeddingStore
+from .vinuni import RECOMMENDED_FILTERS, VINUNI_METADATA, build_chunk_documents, dataset_inventory, load_benchmark_queries
 
 __all__ = [
     "Document",
@@ -34,4 +36,12 @@ __all__ = [
     "LOCAL_EMBEDDING_MODEL",
     "OPENAI_EMBEDDING_MODEL",
     "EMBEDDING_PROVIDER_ENV",
+    "DEFAULT_OPENAI_CHAT_MODEL",
+    "OPENAI_CHAT_MODEL_ENV",
+    "build_openai_chat_llm",
+    "VINUNI_METADATA",
+    "RECOMMENDED_FILTERS",
+    "build_chunk_documents",
+    "dataset_inventory",
+    "load_benchmark_queries",
 ]

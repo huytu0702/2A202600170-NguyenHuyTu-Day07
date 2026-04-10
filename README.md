@@ -116,6 +116,34 @@ PY
 
 > Lưu ý: `OpenAIEmbedder` cần `OPENAI_API_KEY` hợp lệ trong môi trường hoặc `.env`.
 
+### Chạy benchmark cá nhân với VinUni + ChromaDB + OpenAI
+
+Nếu bạn muốn chạy benchmark cá nhân trên bộ `vinuni-md` với `RecursiveChunker`, `ChromaDB`, `text-embedding-3-small`, và `gpt-4o-mini`, cài thêm:
+
+```bash
+pip install openai chromadb
+```
+
+Thiết lập thêm trong `.env`:
+
+```bash
+OPENAI_CHAT_MODEL=gpt-4o-mini
+CHROMA_PERSIST_DIR=./chroma_data
+```
+
+Sau đó chạy:
+
+```bash
+python scripts/run_vinuni_benchmark.py
+```
+
+Script sẽ:
+- chunk toàn bộ `vinuni-md` bằng `RecursiveChunker`
+- gắn metadata cho từng chunk
+- index vào ChromaDB
+- chạy 5 queries trong `vinuni-md/benchmark_queries.json`
+- ghi kết quả ra `report/vinuni_recursive_benchmark.json` và `report/vinuni_recursive_benchmark.md`
+
 ---
 
 ## Cấu Trúc Thư Mục
